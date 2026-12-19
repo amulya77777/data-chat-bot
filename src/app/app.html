@@ -1,0 +1,159 @@
+<div class="shell" [class.sidebar-open]="sidebarOpen()">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6" /><circle cx="18" cy="16" r="3" /><path d="m20.2 18.2 1.8 1.8" /></svg>
+      </span>
+      Queryly
+    </div>
+
+    <button type="button" class="new-chat" (click)="startNewChat()">
+      <span class="plus">+</span> New chat
+    </button>
+
+    <div class="section-label">Conversations</div>
+    <nav class="history">
+      @for (c of conversations(); track c.id) {
+        <div class="history-item" [class.active]="c.id === activeId()">
+          <button type="button" class="history-open" (click)="openConversation(c.id)">
+            <span class="history-title">{{ c.title }}</span>
+            <small>@if (c.messages.length) { {{ queryCount(c) }} {{ queryCount(c) === 1 ? 'query' : 'queries' }} } @else { Empty } · {{ c.createdAt | date: 'shortTime' }}</small>
+          </button>
+          @if (c.messages.length) {
+            <button type="button" class="history-delete" (click)="deleteConversation(c.id, $event)" aria-label="Delete conversation">×</button>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="dataset">
+      <div class="section-label">Connected dataset</div>
+      <div class="dataset-card">
+        <span class="db-dot"></span>
+        <div>
+          <strong>customers</strong>
+          <small>500 rows · 11 columns · mock</small>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="scrim" (click)="sidebarOpen.set(false)"></div>
+
+  <!-- Main -->
+  <main class="main">
+    <header class="topbar">
+      <button type="button" class="menu-btn" (click)="sidebarOpen.set(true)" aria-label="Open sidebar">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+      <h1>{{ active().title }}</h1>
+      <span class="model-pill"><i></i> Mock data agent</span>
+    </header>
+
+    <div class="thread" #thread>
+      <div class="thread-inner">
+        @if (active().messages.length === 0) {
+          <section class="welcome">
+            <div class="welcome-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16" /></svg>
+            </div>
+            <h2>Ask anything about your customers</h2>
+            <p>I'm connected to a mock <code>customers</code> table with 500 rows. Ask in plain English and I'll answer with a table you can search, sort, page through and export.</p>
+            <div class="suggestions">
+              @for (s of suggestions; track s.title) {
+                <button type="button" class="suggestion" (click)="send(s.title)">
+                  <strong>{{ s.title }}</strong>
+                  <small>{{ s.hint }}</small>
+                </button>
+              }
+            </div>
+          </section>
+        }
+
+        @for (m of active().messages; track m.id) {
+          @if (m.role === 'user') {
+            <article class="msg user">
+              <div class="bubble">{{ m.text }}</div>
+            </article>
+          } @else {
+            <article class="msg assistant">
+              <div class="bot-avatar" aria-hidden="true">Q</div>
+              <div class="assistant-body">
+                <p class="answer">{{ m.text }}</p>
+
+                @if (m.filters?.length) {
+                  <div class="filters">
+                    @for (f of m.filters; track f) {
+                      <span class="filter-tag">{{ f }}</span>
+                    }
+                  </div>
+                }
+
+                @if (m.stats && m.rows?.length) {
+                  <div class="stats">
+                    @for (s of m.stats; track s.label) {
+                      <div class="stat">
+                        <small>{{ s.label }}</small>
+                        <strong>{{ s.value }}</strong>
+                      </div>
+                    }
+                  </div>
+                }
+
+                @if (m.rows?.length) {
+                  <app-data-table [rows]="m.rows!" [title]="'customers · ' + m.rows!.length + ' rows'" />
+                }
+
+                <div class="msg-actions">
+                  <button type="button" (click)="copy(m.text)" title="Copy answer">
+                    <svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+                  </button>
+                  <button type="button" (click)="regenerate(m)" [disabled]="!!pendingId()" title="Run again">
+                    <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+                  </button>
+                  <span>{{ m.createdAt | date: 'shortTime' }}</span>
+                </div>
+              </div>
+            </article>
+          }
+        }
+
+        @if (isPending()) {
+          <article class="msg assistant pending">
+            <div class="bot-avatar" aria-hidden="true">Q</div>
+            <div class="assistant-body">
+              <div class="thinking">
+                <span class="typing"><i></i><i></i><i></i></span>
+                Querying 500 rows…
+              </div>
+              <div class="skeleton">
+                @for (r of [1, 2, 3, 4, 5]; track r) {
+                  <div class="sk-row"><i></i><i></i><i></i><i></i></div>
+                }
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    </div>
+
+    <!-- Composer -->
+    <div class="composer-wrap">
+      <form class="composer" (submit)="$event.preventDefault(); send()">
+        <textarea
+          #composer
+          rows="1"
+          placeholder="Ask about customers, e.g. “top 100 active customers in Asia Pacific”"
+          [value]="draft()"
+          (input)="draft.set($any($event.target).value)"
+          (keydown)="onKeydown($event)"
+          aria-label="Message"
+        ></textarea>
+        <button type="submit" class="send" [disabled]="!canSend()" aria-label="Send">
+          <svg viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6" /></svg>
+        </button>
+      </form>
+      <p class="disclaimer">Responses use mock data generated in the browser. Enter to send · Shift + Enter for a new line.</p>
+    </div>
+  </main>
+</div>
